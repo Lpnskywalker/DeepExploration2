@@ -16,6 +16,7 @@ from typing import Callable
 from PIL import Image, ImageTk
 
 from .batch_dialog import BatchConversionDialog
+from .camera_animation import CameraAnimation, CameraPose
 from .formats import FormatRegistry
 from .icons import IconLibrary
 from .mesh_ops import MeshProcessOptions, process_mesh
@@ -85,6 +86,12 @@ class DeepExplorerApp(tk.Tk):
         self._undo_stack: list[tuple[str, SceneDocument]] = []
         self._redo_stack: list[tuple[str, SceneDocument]] = []
         self._active_tool = "Select"
+        self.camera_animation = CameraAnimation()
+        self.animation_frame = tk.IntVar(value=1)
+        self.animation_end_frame = tk.IntVar(value=250)
+        self.animation_fps = tk.IntVar(value=24)
+        self._animation_job: str | None = None
+        self._animation_playing = False
         self._load_generation = 0
         self._asset_generation = 0
         self._closing = False
@@ -127,6 +134,8 @@ class DeepExplorerApp(tk.Tk):
         self.bind_all("<Key-f>", lambda _event: self.viewport_fit())
         self.bind_all("<F5>", lambda _event: self._refresh_assets(self.current_directory))
         self.bind_all("<F12>", lambda _event: self.render_preview())
+        self.bind_all("<Control-k>", lambda _event: self.insert_camera_keyframe())
+        self.bind_all("<Control-space>", lambda _event: self.toggle_camera_animation())
         self.protocol("WM_DELETE_WINDOW", self._close_app)
 
     def _apply_app_icon(self) -> None:
@@ -209,6 +218,18 @@ class DeepExplorerApp(tk.Tk):
         view.add_command(label="Frame All", accelerator="F", command=self.viewport_fit)
         view.add_command(label="Camera & Lighting…", command=self.render_preview)
         menu.add_cascade(label="View", menu=view)
+
+        animation = tk.Menu(menu, tearoff=False)
+        animation.add_command(label="Show Camera Timeline", command=self.show_camera_timeline)
+        animation.add_separator()
+        animation.add_command(label="Insert Camera Keyframe", accelerator="Ctrl+K", command=self.insert_camera_keyframe)
+        animation.add_command(label="Delete Camera Keyframe", command=self.delete_camera_keyframe)
+        animation.add_separator()
+        animation.add_command(label="Previous Camera Key", command=self.previous_camera_keyframe)
+        animation.add_command(label="Next Camera Key", command=self.next_camera_keyframe)
+        animation.add_separator()
+        animation.add_command(label="Play / Stop", accelerator="Ctrl+Space", command=self.toggle_camera_animation)
+        menu.add_cascade(label="Animation", menu=animation)
 
         create = tk.Menu(menu, tearoff=False)
         create.add_command(label="Group", command=lambda: self.create_scene_node("Group"))
@@ -434,6 +455,7 @@ class DeepExplorerApp(tk.Tk):
 
     def _create_asset_browser(self, parent: ttk.Widget) -> None:
         tabs = ttk.Notebook(parent)
+        self.asset_tabs = tabs
         tabs.pack(fill="both", expand=True)
         local = ttk.Frame(tabs, style="Panel.TFrame")
         tabs.add(local, text="Asset Browser")
@@ -441,6 +463,10 @@ class DeepExplorerApp(tk.Tk):
         tabs.add(ttk.Frame(tabs, style="Panel.TFrame"), text="Textures")
         tabs.add(ttk.Frame(tabs, style="Panel.TFrame"), text="Materials")
         tabs.add(ttk.Frame(tabs, style="Panel.TFrame"), text="Symbols")
+        animation = ttk.Frame(tabs, style="Panel.TFrame")
+        self.camera_animation_tab = animation
+        tabs.add(animation, text="Camera Animation")
+        self._create_camera_animation_panel(animation)
 
         tools = ttk.Frame(local, style="Toolbar.TFrame", padding=(4, 2))
         tools.pack(fill="x")
@@ -471,6 +497,248 @@ class DeepExplorerApp(tk.Tk):
         x_scroll.grid(row=1, column=0, sticky="ew")
         container.rowconfigure(0, weight=1)
         container.columnconfigure(0, weight=1)
+
+    def _create_camera_animation_panel(self, parent: ttk.Widget) -> None:
+        controls = ttk.Frame(parent, style="Toolbar.TFrame", padding=(6, 4))
+        controls.pack(fill="x")
+        ttk.Button(controls, text="< Key", style="Compact.TButton", command=self.previous_camera_keyframe).pack(side="left", padx=1)
+        self.animation_play_button = ttk.Button(
+            controls, text="Play", style="Accent.TButton", command=self.toggle_camera_animation
+        )
+        self.animation_play_button.pack(side="left", padx=3)
+        ttk.Button(controls, text="Key >", style="Compact.TButton", command=self.next_camera_keyframe).pack(side="left", padx=1)
+        ttk.Button(controls, text="Insert Keyframe", style="Compact.TButton", command=self.insert_camera_keyframe).pack(side="left", padx=(10, 1))
+        ttk.Button(controls, text="Delete Key", style="Compact.TButton", command=self.delete_camera_keyframe).pack(side="left", padx=1)
+
+        ttk.Label(controls, text="Frame", style="Muted.TLabel").pack(side="left", padx=(16, 4))
+        frame = ttk.Spinbox(controls, from_=1, to=250, width=6, textvariable=self.animation_frame,
+                            command=self._animation_frame_changed)
+        frame.pack(side="left")
+        frame.bind("<Return>", self._animation_frame_changed)
+        frame.bind("<FocusOut>", self._animation_frame_changed)
+        self.animation_frame_spin = frame
+
+        ttk.Label(controls, text="End", style="Muted.TLabel").pack(side="left", padx=(10, 4))
+        end = ttk.Spinbox(controls, from_=1, to=100000, width=6, textvariable=self.animation_end_frame,
+                          command=self._animation_range_changed)
+        end.pack(side="left")
+        end.bind("<Return>", self._animation_range_changed)
+        end.bind("<FocusOut>", self._animation_range_changed)
+
+        ttk.Label(controls, text="FPS", style="Muted.TLabel").pack(side="left", padx=(10, 4))
+        fps = ttk.Spinbox(controls, from_=1, to=120, width=4, textvariable=self.animation_fps,
+                          command=self._animation_range_changed)
+        fps.pack(side="left")
+        fps.bind("<Return>", self._animation_range_changed)
+        fps.bind("<FocusOut>", self._animation_range_changed)
+
+        self.animation_pose_text = tk.StringVar(value="No camera keys — position the viewport and insert a keyframe")
+        ttk.Label(controls, textvariable=self.animation_pose_text, style="Muted.TLabel").pack(side="right", padx=8)
+
+        self.animation_timeline = tk.Canvas(
+            parent, height=76, background=COLORS["field"], highlightbackground=COLORS["border"], highlightthickness=1
+        )
+        self.animation_timeline.pack(fill="both", expand=True, padx=6, pady=(4, 6))
+        self.animation_timeline.bind("<Configure>", lambda _event: self._draw_camera_timeline())
+        self.animation_timeline.bind("<Button-1>", self._timeline_clicked)
+        self.after_idle(self._draw_camera_timeline)
+
+    def _capture_camera_pose(self) -> CameraPose:
+        return CameraPose(
+            yaw=self.viewport.yaw,
+            pitch=self.viewport.pitch,
+            zoom=self.viewport.zoom,
+            pan_x=self.viewport.pan_x,
+            pan_y=self.viewport.pan_y,
+            field_of_view=self.viewport.field_of_view,
+        )
+
+    def _apply_camera_pose(self, pose: CameraPose) -> None:
+        self.viewport.set_camera_parameters(
+            yaw=pose.yaw,
+            pitch=pose.pitch,
+            zoom=pose.zoom,
+            pan_x=pose.pan_x,
+            pan_y=pose.pan_y,
+            field_of_view=pose.field_of_view,
+        )
+
+    def _animation_values(self) -> tuple[int, int, int]:
+        try:
+            end_frame = max(1, min(100000, int(self.animation_end_frame.get())))
+        except (tk.TclError, ValueError):
+            end_frame = 250
+        try:
+            fps = max(1, min(120, int(self.animation_fps.get())))
+        except (tk.TclError, ValueError):
+            fps = 24
+        try:
+            frame = max(1, min(end_frame, int(self.animation_frame.get())))
+        except (tk.TclError, ValueError):
+            frame = 1
+        self.animation_end_frame.set(end_frame)
+        self.animation_fps.set(fps)
+        self.animation_frame.set(frame)
+        self.animation_frame_spin.configure(to=end_frame)
+        return frame, end_frame, fps
+
+    def _set_animation_frame(self, frame: int, *, apply_pose: bool = True) -> None:
+        _current, end_frame, _fps = self._animation_values()
+        frame = max(1, min(end_frame, int(frame)))
+        self.animation_frame.set(frame)
+        pose = self.camera_animation.pose_at(frame) if apply_pose else None
+        if pose is not None:
+            self._apply_camera_pose(pose)
+        self._update_camera_animation_text(pose)
+        self._draw_camera_timeline()
+
+    def _animation_frame_changed(self, _event: tk.Event | None = None) -> None:
+        self.stop_camera_animation()
+        frame, _end_frame, _fps = self._animation_values()
+        self._set_animation_frame(frame)
+
+    def _animation_range_changed(self, _event: tk.Event | None = None) -> None:
+        self.stop_camera_animation()
+        frame, _end_frame, _fps = self._animation_values()
+        self._set_animation_frame(frame)
+
+    def show_camera_timeline(self) -> None:
+        self.asset_tabs.select(self.camera_animation_tab)
+        self.animation_frame_spin.focus_set()
+
+    def insert_camera_keyframe(self) -> None:
+        self.stop_camera_animation()
+        frame, _end_frame, _fps = self._animation_values()
+        replacing = self.camera_animation.has_keyframe(frame)
+        pose = self._capture_camera_pose()
+        self.camera_animation.set_keyframe(frame, pose)
+        self._update_camera_animation_text(pose)
+        self._draw_camera_timeline()
+        action = "Updated" if replacing else "Inserted"
+        self.status_text.set(f"{action} camera keyframe at frame {frame}")
+
+    def delete_camera_keyframe(self) -> None:
+        self.stop_camera_animation()
+        frame, _end_frame, _fps = self._animation_values()
+        removed = self.camera_animation.remove_keyframe(frame)
+        pose = self.camera_animation.pose_at(frame)
+        self._update_camera_animation_text(pose)
+        self._draw_camera_timeline()
+        self.status_text.set(
+            f"Deleted camera keyframe at frame {frame}" if removed else f"No camera keyframe at frame {frame}"
+        )
+
+    def previous_camera_keyframe(self) -> None:
+        frame, _end_frame, _fps = self._animation_values()
+        target = self.camera_animation.previous_frame(frame)
+        if target is None and self.camera_animation.has_keyframe(frame):
+            target = frame
+        if target is not None:
+            self.stop_camera_animation()
+            self._set_animation_frame(target)
+
+    def next_camera_keyframe(self) -> None:
+        frame, _end_frame, _fps = self._animation_values()
+        target = self.camera_animation.next_frame(frame)
+        if target is None and self.camera_animation.has_keyframe(frame):
+            target = frame
+        if target is not None:
+            self.stop_camera_animation()
+            self._set_animation_frame(target)
+
+    def toggle_camera_animation(self) -> None:
+        if self._animation_playing:
+            self.stop_camera_animation()
+            self.status_text.set("Camera animation stopped")
+            return
+        if not len(self.camera_animation):
+            self.status_text.set("Insert at least one camera keyframe before playback")
+            return
+        frame, end_frame, _fps = self._animation_values()
+        if frame >= end_frame:
+            frame = 1
+        self._animation_playing = True
+        self.animation_play_button.configure(text="Stop")
+        self._set_animation_frame(frame)
+        self.status_text.set("Playing camera animation")
+        self._schedule_camera_animation_frame()
+
+    def _schedule_camera_animation_frame(self) -> None:
+        _frame, _end_frame, fps = self._animation_values()
+        self._animation_job = self.after(max(1, round(1000 / fps)), self._camera_animation_tick)
+
+    def _camera_animation_tick(self) -> None:
+        self._animation_job = None
+        if not self._animation_playing or self._closing:
+            return
+        frame, end_frame, _fps = self._animation_values()
+        if frame >= end_frame:
+            self.stop_camera_animation()
+            self.status_text.set("Camera animation finished")
+            return
+        self._set_animation_frame(frame + 1)
+        self._schedule_camera_animation_frame()
+
+    def stop_camera_animation(self) -> None:
+        self._animation_playing = False
+        if self._animation_job is not None:
+            try:
+                self.after_cancel(self._animation_job)
+            except tk.TclError:
+                pass
+            self._animation_job = None
+        if hasattr(self, "animation_play_button"):
+            self.animation_play_button.configure(text="Play")
+
+    def _timeline_clicked(self, event: tk.Event) -> None:
+        self.stop_camera_animation()
+        _frame, end_frame, _fps = self._animation_values()
+        width = max(1, self.animation_timeline.winfo_width())
+        amount = max(0.0, min(1.0, (event.x - 14) / max(width - 28, 1)))
+        self._set_animation_frame(round(1 + amount * (end_frame - 1)))
+
+    def _update_camera_animation_text(self, pose: CameraPose | None = None) -> None:
+        frame, _end_frame, _fps = self._animation_values()
+        if not len(self.camera_animation):
+            self.animation_pose_text.set("No camera keys — position the viewport and insert a keyframe")
+            return
+        if pose is None:
+            pose = self.camera_animation.pose_at(frame)
+        key_label = "Key" if self.camera_animation.has_keyframe(frame) else "Interpolated"
+        assert pose is not None
+        self.animation_pose_text.set(
+            f"{key_label} · Orbit {pose.yaw:.1f}° · Elevation {pose.pitch:.1f}° · Zoom {pose.zoom:.2f} · FOV {pose.field_of_view:.1f}°"
+        )
+
+    def _draw_camera_timeline(self) -> None:
+        if not hasattr(self, "animation_timeline") or not self.animation_timeline.winfo_exists():
+            return
+        canvas = self.animation_timeline
+        canvas.delete("all")
+        width = max(canvas.winfo_width(), 80)
+        frame, end_frame, _fps = self._animation_values()
+        left, right, y = 14, width - 14, 36
+        canvas.create_line(left, y, right, y, fill=COLORS["muted"], width=2)
+
+        def frame_x(value: int) -> float:
+            if end_frame == 1:
+                return float(left)
+            return left + (right - left) * (value - 1) / (end_frame - 1)
+
+        for value in sorted({1, max(1, (end_frame + 1) // 2), end_frame}):
+            x = frame_x(value)
+            canvas.create_line(x, y - 5, x, y + 5, fill=COLORS["muted"])
+            canvas.create_text(x, y + 17, text=str(value), fill=COLORS["muted"], font=("Segoe UI", 8))
+        for keyframe in self.camera_animation.frames:
+            if keyframe > end_frame:
+                continue
+            x = frame_x(keyframe)
+            canvas.create_polygon(x, y - 9, x + 7, y, x, y + 9, x - 7, y,
+                                  fill=COLORS["accent"], outline=COLORS["text_bright"])
+        playhead_x = frame_x(frame)
+        canvas.create_line(playhead_x, 6, playhead_x, y + 10, fill=COLORS["text_bright"], width=2)
+        canvas.create_polygon(playhead_x - 5, 5, playhead_x + 5, 5, playhead_x, 12,
+                              fill=COLORS["text_bright"], outline="")
 
     def _create_status_bar(self) -> None:
         bar = ttk.Frame(self, style="Header.TFrame")
@@ -914,6 +1182,7 @@ class DeepExplorerApp(tk.Tk):
 
     def _close_app(self) -> None:
         self._closing = True
+        self.stop_camera_animation()
         self.destroy()
         if os.name == "nt":
             for handle in self._windows_icon_handles:

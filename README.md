@@ -2,7 +2,7 @@
 
 Author: **lpnskywalker**
 
-Deep Exploration 2 is a Python desktop asset browser, inspector, and converter with a Blender-inspired dark workspace, original scalable toolbar icons, an embedded Z-up OpenGL viewport, and a progressive CPU ray-traced render view. It uses the active Assimp runtime to discover supported import/export extensions and renders the full indexed mesh on the GPU for interactive editing.
+Deep Exploration 2 is a Python desktop asset browser, inspector, and converter with a Blender-inspired dark workspace, original scalable toolbar icons, an embedded Z-up OpenGL viewport with camera keyframing, and a progressive CPU ray-traced render view. It uses the active Assimp runtime to discover supported import/export extensions and renders the full indexed mesh on the GPU for interactive editing.
 
 Format filters are read from the Assimp DLL at runtime. The bundled Assimp 6.0.5 build currently exposes 71 unique import extensions and 16 unique export extensions; other Assimp builds may expose a different set. Open CASCADE is a fallback for STEP, IGES, BREP, STL, glTF/GLB, and VRML imports. CAD solids are tessellated into triangles; exact BREP/NURBS, animation, and full scene semantics are not retained.
 
@@ -18,6 +18,8 @@ python run_app.py
 On Windows, the app downloads the Assimp DLL into the workspace on first launch if it is not already available; this needs internet access but not administrator privileges. Use the asset browser or **File → Open Asset** to choose any listed import format. Large STEP assemblies can take several minutes to transfer and tessellate, but load in the background.
 
 Use **Render > Ray-Traced View** or press **F12** for the final-quality view. Its controls adjust orbit, elevation, camera distance, field of view, key-light direction/color/intensity, ambient light, exposure, samples, reflections, and the shadow-catching ground plane. Camera and lighting changes are mirrored in the interactive OpenGL viewport, and the finished render can be saved as PNG or JPEG.
+
+Use the **Camera Animation** tab at the bottom of the workspace to animate the viewport. Move to a frame, position the camera, and choose **Insert Keyframe** (or press **Ctrl+K**). Keyframes include orbit, elevation, zoom, pan, and field of view; the timeline interpolates between them using the shortest orbit path. Click the timeline to scrub, use the key navigation buttons to jump between poses, and press **Ctrl+Space** to play or stop at the selected FPS.
 
 The asset browser skips automatic thumbnail generation for models larger than 32 MB, images larger than 64 MB, and images above 40 megapixels. Existing cached previews are still shown, and skipped assets remain available to open normally.
 
@@ -65,6 +67,7 @@ The tests cover OBJ/STL/PLY, GLB, and STEP round trips, runtime Assimp capabilit
 ```text
 src/deep_explorer/
   app.py             Blender-inspired desktop workspace and workflows
+  camera_animation.py Camera keyframes and pose interpolation
   icons.py           Original scalable DCC-style toolbar icon set
   opengl_viewport.py Full-resolution OpenGL viewport and ground grid
   render_view.py     Progressive ray-traced view and camera/light controls

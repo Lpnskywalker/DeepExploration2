@@ -17,6 +17,7 @@ from deep_explorer.mesh_ops import MeshProcessOptions, process_mesh
 from deep_explorer.model import Mesh, SceneDocument, Vec3, make_demo_scene
 from deep_explorer.pipeline import ConversionOptions, ConversionPipeline
 from deep_explorer.raytracer import CameraSettings, LightingSettings, RayTraceSettings, RayTracer
+from deep_explorer.camera_animation import CameraAnimation, CameraPose
 from deep_explorer.viewport import Viewport3D
 
 
@@ -177,6 +178,46 @@ f 1/1/1 2/2/1 3/3/1
                 encoding="utf-8",
             )
             self.assertGreater(OpenCascadeAdapter(".wrl").read(vrml).triangle_count, 0)
+
+
+class CameraAnimationTests(unittest.TestCase):
+    @staticmethod
+    def pose(yaw: float, zoom: float = 1.0) -> CameraPose:
+        return CameraPose(yaw, 10.0, zoom, 2.0, -3.0, 42.0)
+
+    def test_camera_animation_interpolates_all_viewport_values(self) -> None:
+        animation = CameraAnimation()
+        animation.set_keyframe(1, self.pose(10.0, 1.0))
+        animation.set_keyframe(11, CameraPose(30.0, 30.0, 3.0, 6.0, 1.0, 62.0))
+
+        pose = animation.pose_at(6)
+
+        self.assertIsNotNone(pose)
+        assert pose is not None
+        self.assertEqual(pose, CameraPose(20.0, 20.0, 2.0, 4.0, -1.0, 52.0))
+
+    def test_camera_animation_uses_shortest_orbit_path(self) -> None:
+        animation = CameraAnimation()
+        animation.set_keyframe(1, self.pose(170.0))
+        animation.set_keyframe(3, self.pose(-170.0))
+
+        pose = animation.pose_at(2)
+
+        self.assertIsNotNone(pose)
+        assert pose is not None
+        self.assertAlmostEqual(abs(pose.yaw), 180.0)
+
+    def test_camera_animation_clamps_and_navigates_keyframes(self) -> None:
+        animation = CameraAnimation()
+        animation.set_keyframe(5, self.pose(5.0))
+        animation.set_keyframe(20, self.pose(20.0))
+
+        self.assertEqual(animation.pose_at(1), self.pose(5.0))
+        self.assertEqual(animation.pose_at(30), self.pose(20.0))
+        self.assertEqual(animation.previous_frame(20), 5)
+        self.assertEqual(animation.next_frame(5), 20)
+        self.assertTrue(animation.remove_keyframe(5))
+        self.assertFalse(animation.remove_keyframe(5))
 
 
 class MeshOperationTests(unittest.TestCase):

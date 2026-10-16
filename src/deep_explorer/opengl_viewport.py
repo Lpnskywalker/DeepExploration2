@@ -495,6 +495,8 @@ class Viewport3D(ttk.Frame):
         yaw: float | None = None,
         pitch: float | None = None,
         zoom: float | None = None,
+        pan_x: float | None = None,
+        pan_y: float | None = None,
         field_of_view: float | None = None,
     ) -> None:
         if yaw is not None:
@@ -503,6 +505,10 @@ class Viewport3D(ttk.Frame):
             self.pitch = max(-89.0, min(89.0, float(pitch)))
         if zoom is not None:
             self.zoom = max(0.05, min(30.0, float(zoom)))
+        if pan_x is not None:
+            self.pan_x = float(pan_x)
+        if pan_y is not None:
+            self.pan_y = float(pan_y)
         if field_of_view is not None:
             self.field_of_view = max(15.0, min(100.0, float(field_of_view)))
         self.view_name.set("User / Perspective")
