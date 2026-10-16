@@ -53,7 +53,7 @@ class IconLibrary:
         elif name == "select":
             draw.polygon([(3 * scale, 2 * scale), (14 * scale, 10 * scale), (9 * scale, 11 * scale),
                           (7 * scale, 16 * scale)], fill=color)
-        elif name in {"move", "gizmo"}:
+        elif name in {"move", "gizmo", "pan"}:
             line([(9, 2), (9, 16)]); line([(2, 9), (16, 9)])
             line([(9, 2), (6, 5)]); line([(9, 2), (12, 5)]); line([(16, 9), (13, 6)]); line([(16, 9), (13, 12)])
         elif name == "rotate":

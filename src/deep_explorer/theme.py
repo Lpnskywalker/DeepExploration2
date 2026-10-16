@@ -45,7 +45,6 @@ def apply_theme(root: tk.Misc) -> None:
     style.configure("Panel.TFrame", background=COLORS["panel"])
     style.configure("Toolbar.TFrame", background=COLORS["toolbar"], relief="flat")
     style.configure("Header.TFrame", background=COLORS["header"], relief="flat")
-    style.configure("Workspace.TFrame", background=COLORS["header"], relief="flat")
     style.configure("TLabel", background=COLORS["window"], foreground=COLORS["text"])
     style.configure("Panel.TLabel", background=COLORS["panel"], foreground=COLORS["text"])
     style.configure("Toolbar.TLabel", background=COLORS["toolbar"], foreground=COLORS["text"])
@@ -66,16 +65,6 @@ def apply_theme(root: tk.Misc) -> None:
     style.configure("Compact.TButton", padding=(7, 3), relief="flat", background=COLORS["panel_alt"])
     style.configure("Accent.TButton", padding=(10, 5), background=COLORS["accent"], foreground="white", font=("Segoe UI Semibold", 9))
     style.map("Accent.TButton", background=[("active", "#f28b1c"), ("pressed", COLORS["accent_dark"])])
-
-    style.configure("Workspace.TRadiobutton", background=COLORS["header"], foreground=COLORS["muted"],
-                    indicatorcolor=COLORS["header"], padding=(10, 6), focuscolor="")
-    style.layout(
-        "Workspace.TRadiobutton",
-        [("Radiobutton.padding", {"sticky": "nswe", "children": [("Radiobutton.label", {"sticky": "nswe"})]})],
-    )
-    style.map("Workspace.TRadiobutton", background=[("selected", COLORS["panel_alt"]), ("active", COLORS["toolbar"])],
-              foreground=[("selected", COLORS["text_bright"]), ("active", COLORS["text_bright"])],
-              indicatorcolor=[("selected", COLORS["accent"])])
 
     style.configure("TNotebook", background=COLORS["panel"], bordercolor=COLORS["border"], tabmargins=(0, 0, 0, 0))
     style.configure("TNotebook.Tab", padding=(10, 5), background=COLORS["toolbar"], foreground=COLORS["muted"], borderwidth=0, font=("Segoe UI", 8))

@@ -244,21 +244,6 @@ class DeepExplorerApp(tk.Tk):
         menu.add_cascade(label="Help", menu=help_menu)
 
     def _create_toolbars(self) -> None:
-        workspaces = ttk.Frame(self, style="Workspace.TFrame", padding=(8, 0))
-        workspaces.pack(fill="x")
-        ttk.Label(workspaces, text="DEEP EXPLORATION 2", style="Brand.TLabel").pack(side="left", padx=(4, 18))
-        self.workspace_var = tk.StringVar(value="Layout")
-        for name in ("Layout", "Modeling", "Shading", "Rendering", "Asset Browser"):
-            ttk.Radiobutton(
-                workspaces,
-                text=name,
-                value=name,
-                variable=self.workspace_var,
-                style="Workspace.TRadiobutton",
-                command=self._workspace_changed,
-            ).pack(side="left")
-        ttk.Label(workspaces, text="Scene Collection", style="Status.TLabel").pack(side="right", padx=4)
-
         wrapper = ttk.Frame(self, style="Toolbar.TFrame")
         wrapper.pack(fill="x")
         first = ttk.Frame(wrapper, style="Toolbar.TFrame", padding=(7, 3))
@@ -271,6 +256,8 @@ class DeepExplorerApp(tk.Tk):
         self._tool_button(first, "redo", "Redo", self.redo)
         self._separator(first)
         self._tool_button(first, "select", "Select", self.activate_selection_tool, accent=True)
+        self._tool_button(first, "pan", "Pan view — drag with left mouse", self.activate_pan_tool)
+        self._separator(first)
         self._tool_button(first, "move", "Move", self.move_selected)
         self._tool_button(first, "rotate", "Rotate", self.rotate_selected)
         self._tool_button(first, "scale", "Scale", self.scale_selected)
@@ -1227,8 +1214,15 @@ class DeepExplorerApp(tk.Tk):
 
     def activate_selection_tool(self) -> None:
         self._active_tool = "Select"
+        self.viewport.set_navigation_tool("orbit")
         self.scene_tree.focus_set()
         self.status_text.set("Selection tool active — choose objects in the Scene panel")
+
+    def activate_pan_tool(self) -> None:
+        self._active_tool = "Pan"
+        self.viewport.set_navigation_tool("pan")
+        self.viewport.gl_canvas.focus_set()
+        self.status_text.set("Pan tool active — drag in the viewport with the left mouse button")
 
     def _ask_vector(
         self,
@@ -1323,29 +1317,6 @@ class DeepExplorerApp(tk.Tk):
     def _toggle_display(self, label: str, toggle: Callable[[], bool]) -> None:
         enabled = toggle()
         self.status_text.set(f"{label}: {'on' if enabled else 'off'}")
-
-    def _workspace_changed(self, _event: tk.Event | None = None) -> None:
-        workspace = self.workspace_var.get()
-        if workspace == "Modeling":
-            self.viewport.set_view("Perspective")
-            self.viewport.set_render_mode("Shaded")
-            if not self.viewport.show_gizmo:
-                self.viewport.toggle_gizmo()
-        elif workspace == "Shading":
-            self.viewport.set_view("Perspective")
-            self.viewport.set_render_mode("Textured")
-            if not self.viewport.show_lighting:
-                self.viewport.toggle_lighting()
-        elif workspace == "Rendering":
-            self.viewport.set_render_mode("Textured")
-            self.render_preview()
-        elif workspace == "Asset Browser":
-            self.status_text.set("Workspace: Asset Browser — browse the editor below")
-            return
-        else:
-            self.viewport.set_view("Perspective")
-            self.viewport.set_render_mode("Shaded")
-        self.status_text.set(f"Workspace: {workspace}")
 
     def create_scene_node(self, kind: str) -> None:
         default_names = {

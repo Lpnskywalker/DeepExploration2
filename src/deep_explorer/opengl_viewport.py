@@ -82,6 +82,7 @@ class Viewport3D(ttk.Frame):
         self.show_lighting = True
         self.show_bounds = False
         self.show_gizmo = True
+        self.navigation_tool = "orbit"
         self._drag_origin: tuple[int, int] | None = None
         self._drag_button = 1
         self._drag_quad_index = 0
@@ -624,12 +625,18 @@ class Viewport3D(ttk.Frame):
         if self.gl_canvas.context_created:
             self.gl_canvas._display()
 
+    def set_navigation_tool(self, tool: str) -> None:
+        if tool not in {"orbit", "pan"}:
+            raise ValueError(f"Unsupported navigation tool: {tool}")
+        self.navigation_tool = tool
+        self.gl_canvas.configure(cursor="fleur" if tool == "pan" else "")
+
     def _start_drag(self, event: tk.Event) -> None:
         self._drag_origin = (event.x, event.y)
-        self._drag_button = event.num
+        self._drag_button = 2 if event.num == 1 and self.navigation_tool == "pan" else event.num
         self._drag_quad_index = self._quad_index_at(event.x, event.y)
         self._dragged = False
-        if event.num == 2:
+        if self._drag_button == 2:
             self.gl_canvas.configure(cursor="fleur")
 
     def _drag(self, event: tk.Event) -> None:
@@ -675,7 +682,7 @@ class Viewport3D(ttk.Frame):
         if self._drag_button == 3 and not self._dragged:
             self._reset_view()
         self._drag_origin = None
-        self.gl_canvas.configure(cursor="")
+        self.gl_canvas.configure(cursor="fleur" if self.navigation_tool == "pan" else "")
 
     def _wheel(self, event: tk.Event) -> None:
         factor = 1.1 if event.delta > 0 else 0.9

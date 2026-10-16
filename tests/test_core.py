@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -179,6 +180,31 @@ f 1/1/1 2/2/1 3/3/1
 
 
 class MeshOperationTests(unittest.TestCase):
+    def test_pan_tool_maps_left_drag_to_viewport_pan(self) -> None:
+        class CanvasStub:
+            cursor = ""
+
+            def configure(self, *, cursor: str) -> None:
+                self.cursor = cursor
+
+            @staticmethod
+            def winfo_width() -> int:
+                return 800
+
+            @staticmethod
+            def winfo_height() -> int:
+                return 600
+
+        viewport = object.__new__(Viewport3D)
+        viewport.gl_canvas = CanvasStub()
+        viewport.navigation_tool = "orbit"
+        Viewport3D.set_navigation_tool(viewport, "pan")
+        Viewport3D._start_drag(viewport, SimpleNamespace(x=120, y=90, num=1))
+
+        self.assertEqual(viewport.navigation_tool, "pan")
+        self.assertEqual(viewport._drag_button, 2)
+        self.assertEqual(viewport.gl_canvas.cursor, "fleur")
+
     def test_ground_grid_spacing_scales_with_model_extent(self) -> None:
         self.assertEqual(Viewport3D._grid_spacing(1740.0), 200.0)
         self.assertEqual(Viewport3D._grid_spacing(10.0), 1.0)
