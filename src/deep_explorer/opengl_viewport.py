@@ -355,7 +355,7 @@ class Viewport3D(ttk.Frame):
                 0.0,
             ),
         )
-        GL.glTranslatef(pan_x, pan_y, 0.0)
+        GL.glTranslatef(*self._pan_translation(pan_x, pan_y))
         GL.glRotatef(pitch, 1.0, 0.0, 0.0)
         GL.glRotatef(yaw, 0.0, 0.0, 1.0)
         GL.glTranslatef(-float(center[0]), -float(center[1]), -float(center[2]))
@@ -712,6 +712,11 @@ class Viewport3D(ttk.Frame):
         else:
             half_height = radius * 1.25 / max(zoom, 1e-6)
         return max((half_height * 2.0) / max(height, 1), 1e-9)
+
+    @staticmethod
+    def _pan_translation(pan_x: float, pan_y: float) -> tuple[float, float, float]:
+        """Map screen-space pan onto the fixed Z-up camera plane."""
+        return pan_x, 0.0, pan_y
 
     def _reset_view(self) -> None:
         self.yaw, self.pitch = -28.0, 19.0

@@ -227,6 +227,9 @@ class MeshOperationTests(unittest.TestCase):
         self.assertGreater(fitted, 0.0)
         self.assertGreater(orthographic, 0.0)
 
+    def test_pan_translation_stays_in_the_z_up_camera_plane(self) -> None:
+        self.assertEqual(Viewport3D._pan_translation(2.5, -1.25), (2.5, 0.0, -1.25))
+
     def test_gpu_mesh_data_keeps_all_faces(self) -> None:
         side = 70
         vertices = [Vec3(float(x), float(y), 0.0) for y in range(side) for x in range(side)]
