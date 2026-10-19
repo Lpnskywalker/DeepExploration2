@@ -17,6 +17,7 @@ from PIL import Image, ImageTk
 
 from .batch_dialog import BatchConversionDialog
 from .camera_animation import CameraAnimation, CameraPose
+from .camera_animation_render import CameraSequenceRenderDialog
 from .formats import FormatRegistry
 from .icons import IconLibrary
 from .mesh_ops import MeshProcessOptions, process_mesh
@@ -229,6 +230,7 @@ class DeepExplorerApp(tk.Tk):
         animation.add_command(label="Next Camera Key", command=self.next_camera_keyframe)
         animation.add_separator()
         animation.add_command(label="Play / Stop", accelerator="Ctrl+Space", command=self.toggle_camera_animation)
+        animation.add_command(label="Render Frames…", command=self.render_camera_animation)
         menu.add_cascade(label="Animation", menu=animation)
 
         create = tk.Menu(menu, tearoff=False)
@@ -509,6 +511,7 @@ class DeepExplorerApp(tk.Tk):
         ttk.Button(controls, text="Key >", style="Compact.TButton", command=self.next_camera_keyframe).pack(side="left", padx=1)
         ttk.Button(controls, text="Insert Keyframe", style="Compact.TButton", command=self.insert_camera_keyframe).pack(side="left", padx=(10, 1))
         ttk.Button(controls, text="Delete Key", style="Compact.TButton", command=self.delete_camera_keyframe).pack(side="left", padx=1)
+        ttk.Button(controls, text="Render Frames…", style="Compact.TButton", command=self.render_camera_animation).pack(side="left", padx=(8, 1))
 
         ttk.Label(controls, text="Frame", style="Muted.TLabel").pack(side="left", padx=(16, 4))
         frame = ttk.Spinbox(controls, from_=1, to=250, width=6, textvariable=self.animation_frame,
@@ -605,6 +608,25 @@ class DeepExplorerApp(tk.Tk):
     def show_camera_timeline(self) -> None:
         self.asset_tabs.select(self.camera_animation_tab)
         self.animation_frame_spin.focus_set()
+
+    def render_camera_animation(self) -> None:
+        self.stop_camera_animation()
+        if not len(self.camera_animation):
+            self.show_camera_timeline()
+            messagebox.showinfo(
+                "Render Camera Animation",
+                "Position the viewport and insert at least one camera keyframe first.",
+                parent=self,
+            )
+            return
+        _frame, end_frame, _fps = self._animation_values()
+        CameraSequenceRenderDialog(
+            self,
+            self.camera_animation,
+            self.viewport.visible_render_data(),
+            self.viewport,
+            end_frame,
+        )
 
     def insert_camera_keyframe(self) -> None:
         self.stop_camera_animation()

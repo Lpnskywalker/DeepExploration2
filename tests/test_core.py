@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 import numpy as np
+from PIL import Image
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -18,6 +19,7 @@ from deep_explorer.model import Mesh, SceneDocument, Vec3, make_demo_scene
 from deep_explorer.pipeline import ConversionOptions, ConversionPipeline
 from deep_explorer.raytracer import CameraSettings, LightingSettings, RayTraceSettings, RayTracer
 from deep_explorer.camera_animation import CameraAnimation, CameraPose
+from deep_explorer.camera_animation_render import CameraSequenceSettings, render_camera_sequence
 from deep_explorer.viewport import Viewport3D
 
 
@@ -218,6 +220,48 @@ class CameraAnimationTests(unittest.TestCase):
         self.assertEqual(animation.next_frame(5), 20)
         self.assertTrue(animation.remove_keyframe(5))
         self.assertFalse(animation.remove_keyframe(5))
+
+    def test_camera_sequence_renders_numbered_interpolated_png_frames(self) -> None:
+        animation = CameraAnimation()
+        animation.set_keyframe(1, self.pose(0.0))
+        animation.set_keyframe(5, self.pose(40.0))
+        cameras: list[CameraSettings] = []
+
+        class FakeTracer:
+            def __init__(self, _render_data: object) -> None:
+                pass
+
+            def render(self, camera: CameraSettings, _lighting: object, settings: RayTraceSettings,
+                       _cancel: object, progress: object) -> Image.Image:
+                cameras.append(camera)
+                if callable(progress):
+                    progress(Image.new("RGB", (settings.width, settings.height)), 1.0)
+                return Image.new("RGB", (settings.width, settings.height), "navy")
+
+        settings = CameraSequenceSettings(1, 5, frame_step=2, width=64, height=48, samples=1)
+        with tempfile.TemporaryDirectory() as folder:
+            outputs = render_camera_sequence(
+                animation,
+                [],
+                LightingSettings(),
+                settings,
+                Path(folder),
+                tracer_factory=FakeTracer,
+            )
+            self.assertEqual([path.name for path in outputs], ["frame_0001.png", "frame_0003.png", "frame_0005.png"])
+            self.assertTrue(all(path.is_file() for path in outputs))
+            with Image.open(outputs[0]) as rendered:
+                self.assertEqual(rendered.size, (64, 48))
+            with self.assertRaises(FileExistsError):
+                render_camera_sequence(
+                    animation,
+                    [],
+                    LightingSettings(),
+                    settings,
+                    Path(folder),
+                    tracer_factory=FakeTracer,
+                )
+        self.assertEqual([camera.yaw for camera in cameras[:3]], [0.0, 20.0, 40.0])
 
 
 class MeshOperationTests(unittest.TestCase):

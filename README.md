@@ -21,6 +21,8 @@ Use **Render > Ray-Traced View** or press **F12** for the final-quality view. It
 
 Use the **Camera Animation** tab at the bottom of the workspace to animate the viewport. Move to a frame, position the camera, and choose **Insert Keyframe** (or press **Ctrl+K**). Keyframes include orbit, elevation, zoom, pan, and field of view; the timeline interpolates between them using the shortest orbit path. Click the timeline to scrub, use the key navigation buttons to jump between poses, and press **Ctrl+Space** to play or stop at the selected FPS.
 
+Choose **Render Frames…** from the Camera Animation tab or Animation menu to ray trace the camera path into a folder of numbered PNG files. The sequence renderer supports start/end/step controls, resolution, samples, reflections, ground shadows, exposure, filename prefixes, cancellation, and opt-in replacement of existing frames.
+
 The asset browser skips automatic thumbnail generation for models larger than 32 MB, images larger than 64 MB, and images above 40 megapixels. Existing cached previews are still shown, and skipped assets remain available to open normally.
 
 ## Build a Windows executable
@@ -68,6 +70,7 @@ The tests cover OBJ/STL/PLY, GLB, and STEP round trips, runtime Assimp capabilit
 src/deep_explorer/
   app.py             Blender-inspired desktop workspace and workflows
   camera_animation.py Camera keyframes and pose interpolation
+  camera_animation_render.py Background PNG sequence rendering
   icons.py           Original scalable DCC-style toolbar icon set
   opengl_viewport.py Full-resolution OpenGL viewport and ground grid
   render_view.py     Progressive ray-traced view and camera/light controls
